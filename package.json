@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check assets/site.js",
-    "lint": "node --check server.js && node --check assets/site.js",
+    "build": "node --check server.js && node --check assets/site.js && node --check portal/portal.js",
+    "lint": "node --check server.js && node --check assets/site.js && node --check portal/portal.js",
     "test": "node tests/contact-flow.cjs"
   },
   "dependencies": {

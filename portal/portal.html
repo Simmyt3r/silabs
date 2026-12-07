@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#00006A">
+  <link rel="icon" type="image/webp" href="/assets/silabs-official.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/portal/portal.css?v=20261207-2">
+  <title>Silabs Workspace | Silabs And Co Technologies Ltd</title>
+</head>
+<body>
+  <header class="portal-header">
+    <div class="portal-container portal-header-inner">
+      <a class="portal-brand" href="/">
+        <img src="/assets/silabs-official.webp" alt="Silabs And Co Technologies Ltd" width="38" height="38">
+        <span><strong>Silabs Workspace</strong><small>silabs.com.ng · Operations, Analytics &amp; Team Access</small></span>
+      </a>
+      <div class="portal-header-actions">
+        <span id="user-badge" class="user-badge hidden"></span>
+        <a class="portal-btn portal-btn-ghost" href="/">← Public site</a>
+        <button id="logout-btn" class="portal-btn portal-btn-light hidden" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="portal-container portal-main">
+    <section id="auth-view" class="portal-auth-wrap">
+      <div class="portal-auth-card">
+        <span id="auth-kicker" class="portal-kicker">SILABS WORKSPACE</span>
+        <h1 id="auth-title">Sign in to Silabs Workspace</h1>
+        <p id="auth-subtitle" class="portal-sub">Authorized team access for website analytics, director card sharing links, internal notices, and user administration.</p>
+        <div id="auth-alert" class="portal-alert portal-alert-error hidden" role="alert"></div>
+
+        <form id="auth-form" class="portal-form">
+          <label id="setup-name-wrap" class="hidden">
+            <span>Full name</span>
+            <input id="auth-display-name" type="text" maxlength="80" placeholder="Mr. Simeon Serverun">
+          </label>
+          <label>
+            <span>Username</span>
+            <input id="auth-username" type="text" required autocomplete="username" placeholder="admin">
+          </label>
+          <label>
+            <span>Password</span>
+            <input id="auth-password" type="password" required autocomplete="current-password" placeholder="Enter password">
+          </label>
+          <label id="confirm-wrap" class="hidden">
+            <span>Confirm password</span>
+            <input id="auth-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password">
+          </label>
+          <button id="auth-submit" class="portal-btn portal-btn-primary portal-btn-full" type="submit">Enter Silabs Workspace →</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="workspace-view" class="hidden">
+      <nav id="workspace-tabs" class="workspace-tabs" aria-label="Workspace sections">
+        <button class="workspace-tab is-active" type="button" data-tab="overview">Overview &amp; Analytics</button>
+        <button class="workspace-tab" type="button" data-tab="directory">Board &amp; Share Links</button>
+        <button class="workspace-tab" type="button" data-tab="notices">Team Notices</button>
+        <button id="tab-users-btn" class="workspace-tab hidden" type="button" data-tab="users">User Management</button>
+      </nav>
+
+      <div id="ws-error" class="portal-alert portal-alert-error hidden" role="alert"></div>
+      <div id="ws-notice" class="portal-alert portal-alert-ok hidden" role="status"></div>
+
+      <div id="panel-overview" class="tab-panel">
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">SILABS WORKSPACE · OVERVIEW</span>
+            <h1>Website &amp; Leadership Performance</h1>
+          </div>
+          <div class="portal-dash-controls">
+            <button id="refresh-btn" class="portal-btn portal-btn-light" type="button">Refresh</button>
+            <button id="reset-btn" class="portal-btn portal-btn-danger hidden" type="button">Reset counters</button>
+          </div>
+        </div>
+
+        <section class="portal-kpis" aria-label="Key metrics">
+          <article class="kpi-card"><span>Total Page Views</span><strong id="kpi-views">0</strong><small id="kpi-views-7">0 in the last 7 days</small></article>
+          <article class="kpi-card"><span>Director Card Shares</span><strong id="kpi-shares">0</strong><small>Organogram &amp; mandate links</small></article>
+          <article class="kpi-card"><span>Enquiry Submissions</span><strong id="kpi-enquiries">0</strong><small id="kpi-enquiry-split">0 WhatsApp · 0 Email</small></article>
+          <article class="kpi-card"><span>Product &amp; Partner Clicks</span><strong id="kpi-products">0</strong><small>Outbound ecosystem visits</small></article>
+        </section>
+
+        <section class="portal-panel">
+          <div class="panel-head">
+            <h2>14-Day Page View Trend</h2>
+            <span id="updated-at">Updated just now</span>
+          </div>
+          <div id="chart-bars" class="chart-bars"></div>
+        </section>
+
+        <section class="portal-grid-2">
+          <article class="portal-panel">
+            <div class="panel-head"><h2>Most Shared Director Cards</h2><span>silabs.com.ng/#director-*</span></div>
+            <div id="list-directors"></div>
+          </article>
+          <article class="portal-panel">
+            <div class="panel-head"><h2>Product &amp; Ecosystem Clicks</h2><span>Outbound interest</span></div>
+            <div id="list-products"></div>
+          </article>
+          <article class="portal-panel">
+            <div class="panel-head"><h2>Enquiries by Service</h2><span>WhatsApp &amp; email drafts</span></div>
+            <div id="list-services"></div>
+          </article>
+          <article class="portal-panel">
+            <div class="panel-head"><h2>Traffic Sources &amp; Devices</h2><span>First-party breakdown</span></div>
+            <div id="list-sources"></div>
+          </article>
+        </section>
+
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Recent Activity</h2><span>Latest 15 events</span></div>
+          <div id="recent-wrap"></div>
+        </section>
+      </div>
+
+      <div id="panel-directory" class="tab-panel hidden">
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">EXECUTIVE GOVERNANCE</span>
+            <h1>Board Directory &amp; Shareable Cards</h1>
+          </div>
+        </div>
+        <section class="portal-panel">
+          <div class="panel-head">
+            <h2>Direct Director Profile URLs</h2>
+            <span>Canonical domain: https://silabs.com.ng</span>
+          </div>
+          <div id="directory-grid" class="directory-grid"></div>
+        </section>
+      </div>
+
+      <div id="panel-notices" class="tab-panel hidden">
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">INTERNAL COMMUNICATIONS</span>
+            <h1>Team Notices &amp; Updates</h1>
+          </div>
+        </div>
+        <section id="notice-compose-panel" class="portal-panel hidden">
+          <div class="panel-head"><h2>Post Workspace Notice</h2><span>Visible to all signed-in team members</span></div>
+          <form id="notice-form" class="portal-form">
+            <div class="portal-form-grid">
+              <label>
+                <span>Title</span>
+                <input id="notice-title" type="text" required maxlength="100" placeholder="e.g. Monthly Board Sync">
+              </label>
+              <label>
+                <span>Category</span>
+                <select id="notice-category">
+                  <option value="Governance">Governance</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Engineering">Engineering</option>
+                  <option value="Finance">Finance</option>
+                  <option value="General">General</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              <span>Message</span>
+              <textarea id="notice-body" rows="3" required maxlength="600" placeholder="Share an operational update, deadline, or directive..."></textarea>
+            </label>
+            <div>
+              <button class="portal-btn portal-btn-primary" type="submit">Publish notice</button>
+            </div>
+          </form>
+        </section>
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Active Notices</h2><span id="notices-count">0 entries</span></div>
+          <div id="notices-list" class="notices-list"></div>
+        </section>
+      </div>
+
+      <div id="panel-users" class="tab-panel hidden">
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">ADMINISTRATION</span>
+            <h1>User Management</h1>
+          </div>
+        </div>
+        <section class="portal-kpis">
+          <article class="kpi-card"><span>Workspace Accounts</span><strong id="users-total">0</strong><small id="users-storage-note">Stored server-side</small></article>
+          <article class="kpi-card"><span>Active Members</span><strong id="users-active">0</strong><small>Permitted to sign in</small></article>
+          <article class="kpi-card"><span>Administrators</span><strong id="users-admins">0</strong><small>Full user &amp; system control</small></article>
+          <article class="kpi-card"><span>Roles Supported</span><strong>3</strong><small>Admin · Editor · Viewer</small></article>
+        </section>
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Add Team Member</h2><span>Passwords hashed automatically on the server</span></div>
+          <form id="create-user-form" class="portal-form">
+            <div class="portal-form-grid">
+              <label>
+                <span>Full name</span>
+                <input id="new-user-name" type="text" required maxlength="80" placeholder="e.g. Mr. Ishaq Muhammad Idris">
+              </label>
+              <label>
+                <span>Username</span>
+                <input id="new-user-username" type="text" required maxlength="40" pattern="[A-Za-z0-9._-]{2,40}" placeholder="e.g. ishaq.idris">
+              </label>
+              <label>
+                <span>Role</span>
+                <select id="new-user-role">
+                  <option value="viewer">Viewer (Read-only analytics &amp; notices)</option>
+                  <option value="editor">Editor (Analytics + post/remove notices)</option>
+                  <option value="admin">Admin (Full workspace &amp; user management)</option>
+                </select>
+              </label>
+              <label>
+                <span>Temporary password</span>
+                <input id="new-user-password" type="password" required minlength="8" maxlength="128" placeholder="Minimum 8 characters">
+              </label>
+            </div>
+            <div>
+              <button class="portal-btn portal-btn-primary" type="submit">Create workspace user</button>
+            </div>
+          </form>
+        </section>
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Team Accounts</h2><span>Manage roles, status, and password resets</span></div>
+          <div id="users-table-wrap"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/portal/portal.js?v=20261207-2" defer></script>
+</body>
+</html>

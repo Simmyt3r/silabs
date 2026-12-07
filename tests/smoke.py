@@ -38,16 +38,19 @@ for link in page.links:
         assert link[1:] in page.ids, f"Broken anchor: {link}"
     if link.startswith("/") and not link.startswith("//"):
         assert (ROOT / link.lstrip("/")).is_file(), f"Broken internal link: {link}"
-for asset in ("assets/brand.svg", "assets/silabs-official.webp", "assets/unixpress-official.webp", "assets/site.js", "assets/styles.css", "privacy.html"):
+for asset in ("assets/brand.svg", "assets/silabs-official.webp", "assets/unixpress-official.webp", "assets/site.js", "assets/styles.css", "privacy.html", ".htaccess", "portal/index.php", "portal/track.php", "portal/bootstrap.php", "portal/portal.html", "portal/portal.js", "portal/portal.css"):
     assert (ROOT / asset).is_file(), f"Missing {asset}"
 headers = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
 assert headers["version"] == 2
 js = (ROOT / "assets/site.js").read_text(encoding="utf-8")
 assert "encodeURIComponent" in js and "mailto:" in js
+assert "https://silabs.com.ng" in js
+assert 'href="https://silabs.com.ng/"' in source
+assert "Silabs Workspace" in source
 assert re.search(r'name="description"', source)
 print("PASS: markup, anchors, files, metadata, config and mailto flow")
 
-# Portfolio, partners and directors must be separate and complete.
+# Portfolio, partners and confirmed 7-member Board organogram + mandates must be separate and complete.
 products_html = source.split('<div class="products-grid">', 1)[1].split('<div class="product-bottom-note">', 1)[0]
 partners_html = source.split('id="partners"', 1)[1].split('id="academy"', 1)[0]
 directors_html = source.split('id="directors"', 1)[1].split('id="contact"', 1)[0]
@@ -56,14 +59,36 @@ for product in ("UniXpress", "CampPhoto AI", "iRoya", "MyPlatoon", "TechDialect"
 for partner in ("ChombuTar", "CareerMirror"):
     assert partner in partners_html, f"Missing partner: {partner}"
     assert partner not in products_html, f"Partner is misclassified: {partner}"
-assert directors_html.count('class="director-card') == 8
-for director in ("Sarverun Simeon Tertese", "Abel Priscilla", "Ishaq Muhammad Idris", "Abu Princess Tarfa", "Abubakar Mustapha Sadiq", "Ishaya Hakuri", "Simon Nancy Mshellia", "Abdullahi Ahmad"):
+assert 'class="organogram"' in directors_html
+assert 'class="org-tier-root"' in directors_html
+assert 'class="org-tier-ops"' in directors_html
+assert 'class="org-tier-directors"' in directors_html
+assert directors_html.index('class="org-tier-root"') < directors_html.index('class="org-tier-ops"') < directors_html.index('class="org-tier-directors"')
+assert 'id="managing-directors"' in directors_html
+assert directors_html.count('<article class="org-node') == 7
+assert directors_html.count('class="director-card director-mandate-card') == 6
+for director in ("Mr. Simeon Serverun", "Mr. Ishaq Muhammad Idris", "Mr. Abubakar M. Sadiq", "Mr. Ahmad Abdullahi", "Miss. Simon Nancy Mshellia", "Miss. Abel Priscilla", "Mr. Ishaya Hakuri"):
     assert director in directors_html, f"Missing director: {director}"
 assert "Agape Dimas" not in source, "Former HR director should not appear on website"
-assert directors_html.count("<h3>Abubakar Mustapha Sadiq</h3>") == 1
-assert "<h3>Abubakar Mustapha Sadiq</h3><p>Director of Public Relations and Human Resources</p>" in directors_html
+assert "Abu Princess Tarfa" not in source, "Consolidated former infosec director should not appear in confirmed 7-director structure"
+assert "Managing Director &amp; Director of Technology and Innovation" in directors_html
+assert "Director of Media and Public Relations &amp; Director of Information Security" in directors_html
+assert "https://sarverunportfolio.vercel.app" in directors_html
+assert "/assets/aistudio/file_00000000afb471f5bfc8b0b844ce24a4_852dbe38.png" in directors_html
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.37.42_af21f82b.jpeg") == 2
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.37.42__3__e2aceb26.jpeg") == 2
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.47.21_a78c3792.jpeg") == 2
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.37.42__2__c997d534.jpeg") == 2
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.37.42__1__3c9af316.jpeg") == 2
+assert directors_html.count("/assets/aistudio/WhatsApp_Image_2026-04-02_at_11.37.41__1__61f09512.jpeg") == 2
+assert "M.Sc in Financial Engineering In View" in directors_html
+assert "CGPA" not in directors_html
+assert "confirmed" not in directors_html.lower()
+assert directors_html.count('class="director-share-btn') == 14
+for slug in ("director-simeon-serverun", "director-ishaq-muhammad-idris", "director-abubakar-m-sadiq", "director-ahmad-abdullahi", "director-simon-nancy-mshellia", "director-abel-priscilla", "director-ishaya-hakuri"):
+    assert f'id="{slug}"' in directors_html, f"Missing shareable anchor: {slug}"
 assert "silabs-official.webp" in source and "unixpress-official.webp" in source
-print("PASS: official logos, six products, two partners and eight directors")
+print("PASS: official logos, six products, two partners and confirmed seven-director organogram")
 
 # Confirm the website reflects the approved logo colors and iRoya's hospitality scope.
 css = (ROOT / "assets/styles.css").read_text(encoding="utf-8").lower()
@@ -95,7 +120,7 @@ print("PASS: light animated computing hero, accessible motion, expanded company 
 # turn the decorative animation into a third grid column.
 asset_cache = next(h for h in headers["headers"] if h["source"] == "/assets/(.*)")
 assert next(h["value"] for h in asset_cache["headers"] if h["key"] == "Cache-Control") == "public, max-age=0, must-revalidate"
-assert 'href="/assets/styles.css?v=20261020-business-audit1"' in source, "Stylesheet needs a fresh asset URL"
+assert 'href="/assets/styles.css?v=20261206-board-share11"' in source, "Stylesheet needs a fresh asset URL"
 assert '<span class="tech-code code-one"></span>' in source
 assert '<span class="tech-code code-two"></span>' in source
 assert '<span class="tech-code code-three"></span>' in source
@@ -139,8 +164,8 @@ assert "https://wa.me/2349039930006?text=" in js
 assert "encodeURIComponent(body)" in js
 assert "event.submitter" in js and "form.reportValidity()" in js
 assert 'a[data-enquiry-service]' in js
-assert 'src="/assets/site.js?v=20261020-business-audit1"' in source
+assert 'src="/assets/site.js?v=20261206-board-share2"' in source
 assert 'Agape Dimas' not in source
-assert "Director of Public Relations and Human Resources" in source
+assert "Director of Media and Public Relations &amp; Director of Information Security" in source
 assert "HOSPITALITY TECHNOLOGY" in source
 print("PASS: offers, conversion flow, honest WhatsApp/email handoff, preserved company content")
