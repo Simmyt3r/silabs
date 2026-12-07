@@ -39,6 +39,9 @@
   var resetBtn = document.getElementById("reset-btn");
   var noticeComposePanel = document.getElementById("notice-compose-panel");
   var noticeForm = document.getElementById("notice-form");
+  var apkUploadPanel = document.getElementById("apk-upload-panel");
+  var apkUploadForm = document.getElementById("apk-upload-form");
+  var apkUploadBtn = document.getElementById("apk-upload-btn");
   var createUserForm = document.getElementById("create-user-form");
 
   function setHidden(el, hide) {
@@ -128,12 +131,13 @@
         btn.classList.remove("is-active");
       }
     });
-    ["overview", "directory", "notices", "users"].forEach(function (name) {
+    ["overview", "directory", "notices", "apks", "users"].forEach(function (name) {
       setHidden(document.getElementById("panel-" + name), name !== tab);
     });
     if (tab === "overview") { loadAnalytics(); }
     if (tab === "directory") { renderDirectory(); }
     if (tab === "notices") { loadNotices(); }
+    if (tab === "apks") { loadApks(); }
     if (tab === "users") { loadUsers(); }
   }
 
@@ -452,6 +456,102 @@
     });
   }
 
+  function formatBytes(bytes) {
+    var num = Number(bytes || 0);
+    if (num >= 1048576) { return (num / 1048576).toFixed(2) + " MB"; }
+    if (num >= 1024) { return (num / 1024).toFixed(1) + " KB"; }
+    return num + " B";
+  }
+
+  function loadApks() {
+    return apiFetch("/api/portal/apks").then(function (res) {
+      if (!res.ok) { return null; }
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.apps) { return; }
+      var grid = document.getElementById("apks-grid");
+      grid.textContent = "";
+      var isAdmin = currentUser && currentUser.role === "admin";
+      var appsMeta = [
+        { id: "ovaai", name: "OvaAI" },
+        { id: "minimids", name: "Minimids" }
+      ];
+
+      appsMeta.forEach(function (meta) {
+        var apk = data.apps[meta.id] || null;
+        var card = document.createElement("article");
+        card.className = "apk-card";
+
+        var head = document.createElement("div");
+        head.className = "apk-card-head";
+        var left = document.createElement("div");
+        var pill = document.createElement("span");
+        pill.className = "event-pill";
+        pill.textContent = "ANDROID APK";
+        var h3 = document.createElement("h3");
+        h3.textContent = meta.name;
+        left.appendChild(pill);
+        left.appendChild(h3);
+
+        var statusBadge = document.createElement("span");
+        statusBadge.className = "status-pill-ws " + (apk ? "status-active" : "status-disabled");
+        statusBadge.textContent = apk ? "Ready for download" : "Not uploaded";
+
+        head.appendChild(left);
+        head.appendChild(statusBadge);
+        card.appendChild(head);
+
+        var info = document.createElement("p");
+        info.className = "apk-meta";
+        if (apk) {
+          info.textContent = "Version " + (apk.version || "1.0.0") + " · " + formatBytes(apk.sizeBytes) + " · Uploaded " + String(apk.updatedAt || "").slice(0, 10);
+          card.appendChild(info);
+
+          if (apk.notes) {
+            var notes = document.createElement("p");
+            notes.className = "apk-notes";
+            notes.textContent = apk.notes;
+            card.appendChild(notes);
+          }
+
+          var actions = document.createElement("div");
+          actions.className = "dir-actions";
+          var dlLink = document.createElement("a");
+          dlLink.className = "portal-btn portal-btn-light portal-btn-sm";
+          dlLink.href = apk.downloadUrl;
+          dlLink.textContent = "Download APK ↓";
+          actions.appendChild(dlLink);
+
+          if (isAdmin) {
+            var delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "portal-btn portal-btn-danger portal-btn-sm";
+            delBtn.textContent = "Remove APK";
+            delBtn.addEventListener("click", function () {
+              apiFetch("/api/portal/apks/" + encodeURIComponent(meta.id), {
+                method: "DELETE"
+              }).then(function (res) {
+                if (!res.ok) {
+                  showWorkspaceMessage("Could not remove APK.", "");
+                  return;
+                }
+                showWorkspaceMessage("", meta.name + " APK removed.");
+                loadApks();
+              });
+            });
+            actions.appendChild(delBtn);
+          }
+          card.appendChild(actions);
+        } else {
+          info.textContent = "No APK uploaded yet. The public product card shows an early-access status until an administrator uploads the installer.";
+          card.appendChild(info);
+        }
+
+        grid.appendChild(card);
+      });
+    });
+  }
+
   function loadUsers() {
     if (!currentUser || currentUser.role !== "admin") { return Promise.resolve(); }
     return apiFetch("/api/portal/users").then(function (res) {
@@ -662,6 +762,7 @@
     setHidden(tabUsersBtn, !isAdmin);
     setHidden(resetBtn, !isAdmin);
     setHidden(noticeComposePanel, !canEdit);
+    setHidden(apkUploadPanel, !isAdmin);
 
     switchTab("overview");
   }
@@ -766,6 +867,66 @@
         noticeForm.reset();
         showWorkspaceMessage("", "Workspace notice published.");
         loadNotices();
+      });
+    });
+  }
+
+  if (apkUploadForm) {
+    apkUploadForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      showWorkspaceMessage("", "");
+      var appId = document.getElementById("apk-app-id").value;
+      var version = document.getElementById("apk-version").value.trim() || "1.0.0";
+      var notes = document.getElementById("apk-notes").value.trim();
+      var fileInput = document.getElementById("apk-file");
+      var file = fileInput.files && fileInput.files[0];
+
+      if (!file) {
+        showWorkspaceMessage("Choose an Android .apk file to upload.", "");
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith(".apk")) {
+        showWorkspaceMessage("Only .apk Android installer packages are permitted.", "");
+        return;
+      }
+      if (file.size > 100 * 1024 * 1024) {
+        showWorkspaceMessage("APK size must be under 100 MB.", "");
+        return;
+      }
+
+      if (apkUploadBtn) {
+        apkUploadBtn.disabled = true;
+        apkUploadBtn.textContent = "Uploading APK...";
+      }
+
+      apiFetch("/api/portal/apks/upload", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/vnd.android.package-archive",
+          "X-App-Id": appId,
+          "X-App-Version": version,
+          "X-App-Notes": encodeURIComponent(notes),
+          "X-Original-Filename": encodeURIComponent(file.name)
+        },
+        body: file
+      }).then(function (res) {
+        return res.json().then(function (json) { return { ok: res.ok, json: json }; });
+      }).then(function (result) {
+        if (!result.ok) {
+          showWorkspaceMessage(result.json.error || "APK upload failed.", "");
+          return;
+        }
+        apkUploadForm.reset();
+        document.getElementById("apk-version").value = "1.0.0";
+        showWorkspaceMessage("", (appId === "ovaai" ? "OvaAI" : "Minimids") + " APK v" + version + " published.");
+        loadApks();
+      }).catch(function () {
+        showWorkspaceMessage("Unable to upload APK file. Please try again.", "");
+      }).finally(function () {
+        if (apkUploadBtn) {
+          apkUploadBtn.disabled = false;
+          apkUploadBtn.textContent = "Upload & publish APK";
+        }
       });
     });
   }

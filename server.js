@@ -9,6 +9,12 @@ const __dirname = path.dirname(__filename);
 
 const PORTAL_DIR = path.resolve(__dirname, 'portal');
 const DATA_DIR = path.resolve(PORTAL_DIR, 'data');
+const UPLOADS_DIR = path.resolve(PORTAL_DIR, 'uploads');
+const ALLOWED_APPS = new Map([
+  ['ovaai', 'OvaAI'],
+  ['minimids', 'Minimids'],
+]);
+const MAX_APK_BYTES = 100 * 1024 * 1024;
 const ALLOWED_EVENTS = new Set([
   'page_view',
   'director_share',
@@ -19,6 +25,7 @@ const ALLOWED_EVENTS = new Set([
 const ALLOWED_DEVICES = new Set(['Desktop', 'Mobile', 'Tablet']);
 const ALLOWED_ROLES = new Set(['admin', 'editor', 'viewer']);
 const USERNAME_RE = /^[a-zA-Z0-9._-]{2,40}$/;
+const VERSION_RE = /^[a-zA-Z0-9._+-]{1,32}$/;
 const SESSION_SECRET = process.env.ANALYTICS_SESSION_SECRET && process.env.ANALYTICS_SESSION_SECRET.trim()
   ? process.env.ANALYTICS_SESSION_SECRET.trim()
   : crypto.randomBytes(32).toString('hex');
@@ -29,12 +36,110 @@ function ensureDataDir() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+function ensureUploadsDir() {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
 function resolveDataFile(name) {
   const target = path.resolve(DATA_DIR, name);
   if (!target.startsWith(DATA_DIR + path.sep)) {
     throw new Error('Invalid data file path');
   }
   return target;
+}
+
+function resolveApkFile(appId) {
+  if (!ALLOWED_APPS.has(appId)) {
+    return null;
+  }
+  const target = path.resolve(UPLOADS_DIR, `${appId}.apk`);
+  if (!target.startsWith(UPLOADS_DIR + path.sep)) {
+    return null;
+  }
+  return target;
+}
+
+function hasZipApkSignatureBuffer(buf) {
+  return Buffer.isBuffer(buf)
+    && buf.length >= 4
+    && buf.length <= MAX_APK_BYTES
+    && buf[0] === 0x50
+    && buf[1] === 0x4b
+    && buf[2] === 0x03
+    && buf[3] === 0x04;
+}
+
+function validApkFileOnDisk(filePath) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) {
+      return false;
+    }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 4 || stat.size > MAX_APK_BYTES) {
+      return false;
+    }
+    const fd = fs.openSync(filePath, 'r');
+    const head = Buffer.alloc(4);
+    const bytesRead = fs.readSync(fd, head, 0, 4, 0);
+    fs.closeSync(fd);
+    return bytesRead === 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+  } catch {
+    return false;
+  }
+}
+
+function readApksMetadata() {
+  const data = readJsonFile('apks.json', {});
+  const rawApps = data && typeof data.apps === 'object' && data.apps ? data.apps : {};
+  const result = {};
+  for (const [appId, appName] of ALLOWED_APPS.entries()) {
+    const entry = rawApps[appId];
+    const apkPath = resolveApkFile(appId);
+    if (entry && typeof entry === 'object' && apkPath && validApkFileOnDisk(apkPath)) {
+      const stat = fs.statSync(apkPath);
+      result[appId] = {
+        id: appId,
+        name: appName,
+        version: cleanText(entry.version || '1.0.0', 32) || '1.0.0',
+        notes: cleanMultiline(entry.notes || '', 300),
+        sizeBytes: stat.size,
+        originalName: cleanText(entry.originalName || `${appId}.apk`, 100),
+        uploadedBy: cleanText(entry.uploadedBy || 'Admin', 80),
+        updatedAt: String(entry.updatedAt || new Date().toISOString()),
+      };
+    } else {
+      result[appId] = null;
+    }
+  }
+  return result;
+}
+
+function saveApksMetadata(apps) {
+  writeJsonFile('apks.json', { apps });
+}
+
+function buildPublicApksPayload() {
+  const stored = readApksMetadata();
+  const publicApps = {};
+  for (const [appId, appName] of ALLOWED_APPS.entries()) {
+    const item = stored[appId];
+    if (item) {
+      const safeVer = String(item.version || '').replace(/[^A-Za-z0-9._-]/g, '');
+      publicApps[appId] = {
+        id: appId,
+        name: appName,
+        version: item.version,
+        notes: item.notes,
+        sizeBytes: item.sizeBytes,
+        updatedAt: item.updatedAt,
+        downloadUrl: `/portal/download.php?app=${appId}`,
+        downloadFilename: `silabs-${appId}${safeVer ? `-v${safeVer}` : ''}.apk`,
+      };
+    } else {
+      publicApps[appId] = null;
+    }
+  }
+  return { apps: publicApps };
 }
 
 function cleanText(value, maxLen = 120) {
@@ -753,11 +858,125 @@ app.delete('/api/portal/users/:id', (req, res) => {
   return res.json({ ok: true });
 });
 
+app.get(['/portal/apks.php', '/api/portal/apks'], (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(buildPublicApksPayload());
+});
+
+app.get('/portal/download.php', (req, res) => {
+  const appId = cleanText(String(req.query?.app || '').toLowerCase(), 24);
+  const apkPath = resolveApkFile(appId);
+  const stored = readApksMetadata();
+  const entry = stored[appId];
+
+  if (!apkPath || !entry || !validApkFileOnDisk(apkPath)) {
+    return res.status(404).type('text/plain').send('APK package not uploaded yet.');
+  }
+
+  const safeVer = String(entry.version || '').replace(/[^A-Za-z0-9._-]/g, '');
+  const downloadName = `silabs-${appId}${safeVer ? `-v${safeVer}` : ''}.apk`;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+  return res.sendFile(apkPath);
+});
+
+app.post(
+  '/api/portal/apks/upload',
+  express.raw({
+    type: ['application/vnd.android.package-archive', 'application/octet-stream'],
+    limit: '100mb',
+  }),
+  (req, res) => {
+    const currentUser = verifyBearerUser(req);
+    if (!currentUser) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    if (currentUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator permission required.' });
+    }
+
+    const appId = cleanText(String(req.get('x-app-id') || '').toLowerCase(), 24);
+    const rawVersion = cleanText(req.get('x-app-version') || '1.0.0', 32);
+    const version = VERSION_RE.test(rawVersion) ? rawVersion : '1.0.0';
+    let notes = '';
+    try {
+      notes = cleanMultiline(decodeURIComponent(req.get('x-app-notes') || ''), 300);
+    } catch {
+      notes = cleanMultiline(req.get('x-app-notes') || '', 300);
+    }
+    let origName = '';
+    try {
+      origName = cleanText(decodeURIComponent(req.get('x-original-filename') || ''), 100);
+    } catch {
+      origName = cleanText(req.get('x-original-filename') || '', 100);
+    }
+
+    if (!ALLOWED_APPS.has(appId)) {
+      return res.status(400).json({ error: 'Select either OvaAI or Minimids.' });
+    }
+    if (!origName.toLowerCase().endsWith('.apk')) {
+      return res.status(400).json({ error: 'Only .apk Android installer packages are permitted.' });
+    }
+    if (!hasZipApkSignatureBuffer(req.body)) {
+      return res.status(400).json({ error: 'Invalid APK archive signature or file exceeds 100 MB.' });
+    }
+
+    ensureUploadsDir();
+    const destPath = resolveApkFile(appId);
+    const tmpPath = `${destPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    fs.writeFileSync(tmpPath, req.body, { mode: 0o640 });
+    fs.renameSync(tmpPath, destPath);
+
+    const apks = readApksMetadata();
+    apks[appId] = {
+      id: appId,
+      name: ALLOWED_APPS.get(appId),
+      version,
+      notes,
+      sizeBytes: req.body.length,
+      originalName: origName,
+      uploadedBy: currentUser.displayName || currentUser.username,
+      updatedAt: new Date().toISOString(),
+    };
+    saveApksMetadata(apks);
+
+    return res.status(201).json({
+      app: apks[appId],
+      public: buildPublicApksPayload().apps[appId],
+    });
+  },
+);
+
+app.delete('/api/portal/apks/:app', (req, res) => {
+  const currentUser = verifyBearerUser(req);
+  if (!currentUser) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  if (currentUser.role !== 'admin') {
+    return res.status(403).json({ error: 'Administrator permission required.' });
+  }
+
+  const appId = cleanText(String(req.params.app || '').toLowerCase(), 24);
+  const apkPath = resolveApkFile(appId);
+  if (!apkPath) {
+    return res.status(404).json({ error: 'Unknown application.' });
+  }
+  if (fs.existsSync(apkPath)) {
+    fs.unlinkSync(apkPath);
+  }
+  const apks = readApksMetadata();
+  apks[appId] = null;
+  saveApksMetadata(apks);
+  return res.json({ ok: true });
+});
+
 app.use((req, res, next) => {
   const blockedPrefixes = [
     '/node_modules',
     '/tests',
     '/portal/data',
+    '/portal/uploads',
     '/server.js',
     '/package.json',
     '/package-lock.json',

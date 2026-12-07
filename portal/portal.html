@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/portal/portal.css?v=20261207-2">
+  <link rel="stylesheet" href="/portal/portal.css?v=20261207-3">
   <title>Silabs Workspace | Silabs And Co Technologies Ltd</title>
 </head>
 <body>
@@ -62,6 +62,7 @@
         <button class="workspace-tab is-active" type="button" data-tab="overview">Overview &amp; Analytics</button>
         <button class="workspace-tab" type="button" data-tab="directory">Board &amp; Share Links</button>
         <button class="workspace-tab" type="button" data-tab="notices">Team Notices</button>
+        <button class="workspace-tab" type="button" data-tab="apks">Mobile APKs</button>
         <button id="tab-users-btn" class="workspace-tab hidden" type="button" data-tab="users">User Management</button>
       </nav>
 
@@ -177,6 +178,49 @@
         </section>
       </div>
 
+      <div id="panel-apks" class="tab-panel hidden">
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">ANDROID DISTRIBUTION</span>
+            <h1>Mobile App APK Releases</h1>
+          </div>
+        </div>
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Published Android Apps</h2><span>Synced with #products on silabs.com.ng</span></div>
+          <div id="apks-grid" class="apks-grid"></div>
+        </section>
+        <section id="apk-upload-panel" class="portal-panel hidden">
+          <div class="panel-head"><h2>Upload or Replace APK</h2><span>Admin-only · .apk up to 100 MB</span></div>
+          <form id="apk-upload-form" class="portal-form">
+            <div class="portal-form-grid">
+              <label>
+                <span>Target product</span>
+                <select id="apk-app-id" required>
+                  <option value="ovaai">OvaAI</option>
+                  <option value="minimids">Minimids</option>
+                </select>
+              </label>
+              <label>
+                <span>Version label</span>
+                <input id="apk-version" type="text" required maxlength="32" value="1.0.0" placeholder="e.g. 1.0.0">
+              </label>
+            </div>
+            <label>
+              <span>Android APK file (.apk)</span>
+              <input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive" required>
+            </label>
+            <label>
+              <span>Release notes (optional)</span>
+              <textarea id="apk-notes" rows="2" maxlength="300" placeholder="Summary of build features or minimum Android version..."></textarea>
+            </label>
+            <div>
+              <button id="apk-upload-btn" class="portal-btn portal-btn-primary" type="submit">Upload &amp; publish APK</button>
+            </div>
+            <p class="notice-meta">On HosterCity shared hosting, set <strong>upload_max_filesize</strong> and <strong>post_max_size</strong> to 128M in cPanel → MultiPHP INI Editor for large APKs.</p>
+          </form>
+        </section>
+      </div>
+
       <div id="panel-users" class="tab-panel hidden">
         <div class="portal-dash-top">
           <div>
@@ -228,6 +272,6 @@
     </section>
   </main>
 
-  <script src="/portal/portal.js?v=20261207-2" defer></script>
+  <script src="/portal/portal.js?v=20261207-3" defer></script>
 </body>
 </html>

@@ -25,7 +25,7 @@ $configured = silabs_portal_is_configured();
 $envManaged = silabs_env_admin_password() !== '';
 $error = '';
 $notice = '';
-$activeTab = isset($_GET['tab']) && in_array($_GET['tab'], ['overview', 'directory', 'notices', 'users'], true)
+$activeTab = isset($_GET['tab']) && in_array($_GET['tab'], ['overview', 'directory', 'notices', 'apks', 'users'], true)
     ? (string) $_GET['tab']
     : 'overview';
 
@@ -39,7 +39,10 @@ if (!empty($_SESSION['portal_uid']) && $currentUser === null) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrf = (string) ($_POST['csrf_token'] ?? '');
-    if (!hash_equals((string) $_SESSION['csrf_token'], $csrf)) {
+    if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        $activeTab = 'apks';
+        $error = 'The uploaded file exceeded the server POST size limit. Increase upload_max_filesize and post_max_size in cPanel MultiPHP INI Editor.';
+    } elseif (!hash_equals((string) $_SESSION['csrf_token'], $csrf)) {
         $error = 'Your session expired. Please refresh and try again.';
     } else {
         $action = (string) ($_POST['action'] ?? '');
@@ -150,6 +153,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $notices = array_filter(silabs_read_notices(), static fn ($n) => ($n['id'] ?? '') !== $noticeId);
                     silabs_save_notices($notices);
                     $notice = 'Workspace notice removed.';
+                }
+            } elseif ($action === 'apk_upload') {
+                $activeTab = 'apks';
+                if (!$isAdmin) {
+                    $error = 'Administrator permission is required to upload Android APKs.';
+                } else {
+                    $appId = strtolower(trim((string) ($_POST['app_id'] ?? '')));
+                    $rawVersion = silabs_clean_text((string) ($_POST['version'] ?? '1.0.0'), 32);
+                    $version = preg_match('/^[A-Za-z0-9._+-]{1,32}$/', $rawVersion) ? $rawVersion : '1.0.0';
+                    $notes = silabs_clean_multiline((string) ($_POST['notes'] ?? ''), 300);
+                    $file = $_FILES['apk_file'] ?? null;
+
+                    if (!isset(SILABS_ALLOWED_APPS[$appId])) {
+                        $error = 'Select either OvaAI or Minimids.';
+                    } elseif (!is_array($file) || !isset($file['error'])) {
+                        $error = 'Choose an Android .apk file to upload.';
+                    } elseif ((int) $file['error'] === UPLOAD_ERR_INI_SIZE || (int) $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+                        $error = 'APK file exceeds the PHP server upload limit. Increase upload_max_filesize and post_max_size in cPanel MultiPHP INI Editor.';
+                    } elseif ((int) $file['error'] !== UPLOAD_ERR_OK) {
+                        $error = 'APK upload failed (error code ' . (int) $file['error'] . ').';
+                    } else {
+                        $origName = (string) ($file['name'] ?? '');
+                        $tmpName = (string) ($file['tmp_name'] ?? '');
+                        $size = (int) ($file['size'] ?? 0);
+                        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+
+                        if ($ext !== 'apk') {
+                            $error = 'Only .apk Android installer packages are permitted.';
+                        } elseif ($size < 4 || $size > SILABS_MAX_APK_BYTES) {
+                            $error = 'APK size must be under 100 MB.';
+                        } elseif (!is_uploaded_file($tmpName) || !silabs_valid_apk_file($tmpName)) {
+                            $error = 'Invalid APK archive signature. Ensure this is a valid Android APK package.';
+                        } else {
+                            silabs_ensure_uploads_dir();
+                            $destPath = silabs_resolve_apk_path($appId);
+                            if ($destPath !== null && move_uploaded_file($tmpName, $destPath)) {
+                                @chmod($destPath, 0640);
+                                $apks = silabs_read_apks();
+                                $apks[$appId] = [
+                                    'id' => $appId,
+                                    'name' => SILABS_ALLOWED_APPS[$appId],
+                                    'version' => $version,
+                                    'notes' => $notes,
+                                    'sizeBytes' => (int) filesize($destPath),
+                                    'originalName' => silabs_clean_text($origName, 100),
+                                    'uploadedBy' => $currentUser['displayName'] ?: $currentUser['username'],
+                                    'updatedAt' => gmdate('c'),
+                                ];
+                                silabs_save_apks($apks);
+                                $notice = SILABS_ALLOWED_APPS[$appId] . ' APK v' . $version . ' published to the website.';
+                            } else {
+                                $error = 'Could not save uploaded APK file on the server.';
+                            }
+                        }
+                    }
+                }
+            } elseif ($action === 'apk_delete') {
+                $activeTab = 'apks';
+                if (!$isAdmin) {
+                    $error = 'Administrator permission is required to remove APK releases.';
+                } else {
+                    $appId = strtolower(trim((string) ($_POST['app_id'] ?? '')));
+                    $apkPath = silabs_resolve_apk_path($appId);
+                    if ($apkPath === null) {
+                        $error = 'Invalid application identifier.';
+                    } else {
+                        if (is_file($apkPath)) {
+                            @unlink($apkPath);
+                        }
+                        $apks = silabs_read_apks();
+                        $apks[$appId] = null;
+                        silabs_save_apks($apks);
+                        $notice = SILABS_ALLOWED_APPS[$appId] . ' APK removed.';
+                    }
                 }
             } elseif (in_array($action, ['user_create', 'user_update', 'user_reset_pw', 'user_delete'], true)) {
                 $activeTab = 'users';
@@ -272,7 +349,19 @@ if ($currentUser !== null && $activeTab === 'users' && $currentUser['role'] !== 
 $analytics = $currentUser !== null ? silabs_read_json(SILABS_ANALYTICS_FILE, silabs_default_analytics()) : null;
 $usersList = ($currentUser !== null && $currentUser['role'] === 'admin') ? silabs_read_users() : [];
 $noticesList = $currentUser !== null ? silabs_read_notices() : [];
+$apksList = $currentUser !== null ? silabs_read_apks() : [];
 $boardDirectory = silabs_board_directory();
+
+function silabs_format_bytes(int $bytes): string
+{
+    if ($bytes >= 1048576) {
+        return number_format($bytes / 1048576, 2) . ' MB';
+    }
+    if ($bytes >= 1024) {
+        return number_format($bytes / 1024, 1) . ' KB';
+    }
+    return $bytes . ' B';
+}
 
 function silabs_esc(string $value): string
 {
@@ -315,7 +404,7 @@ if ($analytics !== null) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/portal/portal.css?v=20261207-2">
+  <link rel="stylesheet" href="/portal/portal.css?v=20261207-3">
   <title>Silabs Workspace | Silabs And Co Technologies Ltd</title>
 </head>
 <body>
@@ -396,6 +485,7 @@ if ($analytics !== null) {
         <a class="workspace-tab <?= $activeTab === 'overview' ? 'is-active' : '' ?>" href="/portal/index.php?tab=overview">Overview &amp; Analytics</a>
         <a class="workspace-tab <?= $activeTab === 'directory' ? 'is-active' : '' ?>" href="/portal/index.php?tab=directory">Board &amp; Share Links</a>
         <a class="workspace-tab <?= $activeTab === 'notices' ? 'is-active' : '' ?>" href="/portal/index.php?tab=notices">Team Notices</a>
+        <a class="workspace-tab <?= $activeTab === 'apks' ? 'is-active' : '' ?>" href="/portal/index.php?tab=apks">Mobile APKs</a>
         <?php if ($currentUser['role'] === 'admin'): ?>
           <a class="workspace-tab <?= $activeTab === 'users' ? 'is-active' : '' ?>" href="/portal/index.php?tab=users">User Management</a>
         <?php endif; ?>
@@ -641,6 +731,92 @@ if ($analytics !== null) {
             <?php endforeach; ?>
           </div>
         </section>
+
+      <?php elseif ($activeTab === 'apks'): ?>
+        <div class="portal-dash-top">
+          <div>
+            <span class="portal-kicker">ANDROID DISTRIBUTION</span>
+            <h1>Mobile App APK Releases</h1>
+          </div>
+        </div>
+
+        <section class="portal-panel">
+          <div class="panel-head"><h2>Published Android Apps</h2><span>Synced with #products on silabs.com.ng</span></div>
+          <div class="apks-grid">
+            <?php foreach (SILABS_ALLOWED_APPS as $appId => $appName): ?>
+              <?php $apk = $apksList[$appId] ?? null; ?>
+              <article class="apk-card">
+                <div class="apk-card-head">
+                  <div>
+                    <span class="event-pill">ANDROID APK</span>
+                    <h3><?= silabs_esc($appName) ?></h3>
+                  </div>
+                  <span class="status-pill-ws <?= $apk !== null ? 'status-active' : 'status-disabled' ?>">
+                    <?= $apk !== null ? 'Ready for download' : 'Not uploaded' ?>
+                  </span>
+                </div>
+                <?php if ($apk !== null): ?>
+                  <p class="apk-meta">
+                    Version <strong><?= silabs_esc((string) $apk['version']) ?></strong> ·
+                    <?= silabs_esc(silabs_format_bytes((int) $apk['sizeBytes'])) ?> ·
+                    Uploaded <?= silabs_esc(substr((string) $apk['updatedAt'], 0, 10)) ?> by <?= silabs_esc((string) $apk['uploadedBy']) ?>
+                  </p>
+                  <?php if ((string) $apk['notes'] !== ''): ?>
+                    <p class="apk-notes"><?= silabs_esc((string) $apk['notes']) ?></p>
+                  <?php endif; ?>
+                  <div class="dir-actions">
+                    <a class="portal-btn portal-btn-light portal-btn-sm" href="/portal/download.php?app=<?= silabs_esc($appId) ?>">Download APK ↓</a>
+                    <?php if ($currentUser['role'] === 'admin'): ?>
+                      <form method="post" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="<?= silabs_esc((string) $_SESSION['csrf_token']) ?>">
+                        <input type="hidden" name="action" value="apk_delete">
+                        <input type="hidden" name="app_id" value="<?= silabs_esc($appId) ?>">
+                        <button class="portal-btn portal-btn-danger portal-btn-sm" type="submit">Remove APK</button>
+                      </form>
+                    <?php endif; ?>
+                  </div>
+                <?php else: ?>
+                  <p class="apk-meta">No APK uploaded yet. The public product card shows an early-access status until an administrator uploads the installer.</p>
+                <?php endif; ?>
+              </article>
+            <?php endforeach; ?>
+          </div>
+        </section>
+
+        <?php if ($currentUser['role'] === 'admin'): ?>
+          <section class="portal-panel">
+            <div class="panel-head"><h2>Upload or Replace APK</h2><span>Admin-only · .apk up to 100 MB</span></div>
+            <form method="post" enctype="multipart/form-data" class="portal-form">
+              <input type="hidden" name="csrf_token" value="<?= silabs_esc((string) $_SESSION['csrf_token']) ?>">
+              <input type="hidden" name="action" value="apk_upload">
+              <div class="portal-form-grid">
+                <label>
+                  <span>Target product</span>
+                  <select name="app_id" required>
+                    <option value="ovaai">OvaAI</option>
+                    <option value="minimids">Minimids</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Version label</span>
+                  <input type="text" name="version" required maxlength="32" value="1.0.0" placeholder="e.g. 1.0.0">
+                </label>
+              </div>
+              <label>
+                <span>Android APK file (.apk)</span>
+                <input type="file" name="apk_file" accept=".apk,application/vnd.android.package-archive" required>
+              </label>
+              <label>
+                <span>Release notes (optional)</span>
+                <textarea name="notes" rows="2" maxlength="300" placeholder="Summary of build features or minimum Android version..."></textarea>
+              </label>
+              <div>
+                <button class="portal-btn portal-btn-primary" type="submit">Upload &amp; publish APK</button>
+              </div>
+              <p class="notice-meta">On HosterCity shared hosting, set <strong>upload_max_filesize</strong> and <strong>post_max_size</strong> to 128M in cPanel → MultiPHP INI Editor for large APKs.</p>
+            </form>
+          </section>
+        <?php endif; ?>
 
       <?php elseif ($activeTab === 'users' && $currentUser['role'] === 'admin'): ?>
         <?php

@@ -38,7 +38,7 @@ for link in page.links:
         assert link[1:] in page.ids, f"Broken anchor: {link}"
     if link.startswith("/") and not link.startswith("//"):
         assert (ROOT / link.lstrip("/")).is_file(), f"Broken internal link: {link}"
-for asset in ("assets/brand.svg", "assets/silabs-official.webp", "assets/unixpress-official.webp", "assets/site.js", "assets/styles.css", "privacy.html", ".htaccess", "portal/index.php", "portal/track.php", "portal/bootstrap.php", "portal/portal.html", "portal/portal.js", "portal/portal.css"):
+for asset in ("assets/brand.svg", "assets/silabs-official.webp", "assets/unixpress-official.webp", "assets/site.js", "assets/styles.css", "privacy.html", ".htaccess", "portal/index.php", "portal/track.php", "portal/apks.php", "portal/download.php", "portal/uploads/.htaccess", "portal/bootstrap.php", "portal/portal.html", "portal/portal.js", "portal/portal.css"):
     assert (ROOT / asset).is_file(), f"Missing {asset}"
 headers = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
 assert headers["version"] == 2
@@ -54,7 +54,7 @@ print("PASS: markup, anchors, files, metadata, config and mailto flow")
 products_html = source.split('<div class="products-grid">', 1)[1].split('<div class="product-bottom-note">', 1)[0]
 partners_html = source.split('id="partners"', 1)[1].split('id="academy"', 1)[0]
 directors_html = source.split('id="directors"', 1)[1].split('id="contact"', 1)[0]
-for product in ("UniXpress", "CampPhoto AI", "iRoya", "MyPlatoon", "TechDialect", "Silabs AI"):
+for product in ("UniXpress", "CampPhoto AI", "iRoya", "MyPlatoon", "TechDialect", "Silabs AI", "OvaAI", "Minimids"):
     assert product in products_html, f"Missing Silabs product: {product}"
 for partner in ("ChombuTar", "CareerMirror"):
     assert partner in partners_html, f"Missing partner: {partner}"
@@ -120,7 +120,7 @@ print("PASS: light animated computing hero, accessible motion, expanded company 
 # turn the decorative animation into a third grid column.
 asset_cache = next(h for h in headers["headers"] if h["source"] == "/assets/(.*)")
 assert next(h["value"] for h in asset_cache["headers"] if h["key"] == "Cache-Control") == "public, max-age=0, must-revalidate"
-assert 'href="/assets/styles.css?v=20261206-board-share11"' in source, "Stylesheet needs a fresh asset URL"
+assert 'href="/assets/styles.css?v=20261206-board-share12"' in source, "Stylesheet needs a fresh asset URL"
 assert '<span class="tech-code code-one"></span>' in source
 assert '<span class="tech-code code-two"></span>' in source
 assert '<span class="tech-code code-three"></span>' in source
@@ -164,7 +164,7 @@ assert "https://wa.me/2349039930006?text=" in js
 assert "encodeURIComponent(body)" in js
 assert "event.submitter" in js and "form.reportValidity()" in js
 assert 'a[data-enquiry-service]' in js
-assert 'src="/assets/site.js?v=20261206-board-share2"' in source
+assert 'src="/assets/site.js?v=20261206-board-share3"' in source
 assert 'Agape Dimas' not in source
 assert "Director of Media and Public Relations &amp; Director of Information Security" in source
 assert "HOSPITALITY TECHNOLOGY" in source

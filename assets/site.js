@@ -195,4 +195,48 @@
       copyShareLink(shareUrl).then(markCopied).catch(function () {});
     });
   });
+
+  function formatApkSize(bytes) {
+    var num = Number(bytes || 0);
+    if (num >= 1048576) { return (num / 1048576).toFixed(2) + " MB"; }
+    if (num >= 1024) { return (num / 1024).toFixed(1) + " KB"; }
+    return num + " B";
+  }
+
+  if (typeof window.fetch === "function" && document.querySelector("[data-apk-app]")) {
+    window.fetch("/portal/apks.php", { cache: "no-store" })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || !data.apps) { return; }
+        document.querySelectorAll("[data-apk-app]").forEach(function (card) {
+          var appId = card.getAttribute("data-apk-app");
+          var info = data.apps[appId];
+          if (!info || !info.downloadUrl) { return; }
+
+          var statusEl = card.querySelector("[data-apk-status]");
+          if (statusEl) {
+            statusEl.textContent = "Android APK ready";
+            statusEl.classList.add("status-live");
+          }
+
+          var metaEl = card.querySelector("[data-apk-meta]");
+          if (metaEl) {
+            var metaParts = ["v" + (info.version || "1.0.0"), formatApkSize(info.sizeBytes)];
+            if (info.notes) { metaParts.push(info.notes); }
+            metaEl.textContent = metaParts.join(" · ");
+          }
+
+          var linkEl = card.querySelector("[data-apk-link]");
+          if (linkEl) {
+            linkEl.setAttribute("href", info.downloadUrl);
+            if (info.downloadFilename) {
+              linkEl.setAttribute("download", info.downloadFilename);
+            }
+            linkEl.removeAttribute("data-enquiry-service");
+            linkEl.textContent = "Download APK (v" + (info.version || "1.0.0") + ") ↓";
+          }
+        });
+      })
+      .catch(function () {});
+  }
 }());

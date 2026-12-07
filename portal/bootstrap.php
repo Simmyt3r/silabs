@@ -6,6 +6,14 @@ const SILABS_ANALYTICS_FILE = SILABS_DATA_DIR . DIRECTORY_SEPARATOR . 'analytics
 const SILABS_ADMIN_FILE = SILABS_DATA_DIR . DIRECTORY_SEPARATOR . 'admin.json';
 const SILABS_USERS_FILE = SILABS_DATA_DIR . DIRECTORY_SEPARATOR . 'users.json';
 const SILABS_NOTICES_FILE = SILABS_DATA_DIR . DIRECTORY_SEPARATOR . 'notices.json';
+const SILABS_UPLOADS_DIR = __DIR__ . DIRECTORY_SEPARATOR . 'uploads';
+const SILABS_APKS_FILE = SILABS_DATA_DIR . DIRECTORY_SEPARATOR . 'apks.json';
+const SILABS_MAX_APK_BYTES = 104857600; // 100 MB
+
+const SILABS_ALLOWED_APPS = [
+    'ovaai' => 'OvaAI',
+    'minimids' => 'Minimids',
+];
 
 const SILABS_ALLOWED_EVENTS = [
     'page_view',
@@ -19,8 +27,8 @@ const SILABS_ALLOWED_ROLES = ['admin', 'editor', 'viewer'];
 function silabs_send_security_headers(): void
 {
     header('X-Content-Type-Options: nosniff');
-    header('Referrer-Policy', 'strict-origin-when-cross-origin');
-    header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     header('Cache-Control: no-store, no-cache, must-revalidate');
 }
 
@@ -376,3 +384,93 @@ function silabs_board_directory(): array
         ['tier' => 'Tier 03', 'name' => 'Mr. Ishaya Hakuri', 'role' => 'Director of Human Resources', 'slug' => 'director-ishaya-hakuri'],
     ];
 }
+
+function silabs_ensure_uploads_dir(): void
+{
+    if (!is_dir(SILABS_UPLOADS_DIR)) {
+        mkdir(SILABS_UPLOADS_DIR, 0750, true);
+    }
+}
+
+function silabs_resolve_apk_path(string $appId): ?string
+{
+    if (!isset(SILABS_ALLOWED_APPS[$appId])) {
+        return null;
+    }
+    return SILABS_UPLOADS_DIR . DIRECTORY_SEPARATOR . $appId . '.apk';
+}
+
+function silabs_valid_apk_file(string $filePath): bool
+{
+    if (!is_file($filePath)) {
+        return false;
+    }
+    $size = filesize($filePath);
+    if (!is_int($size) || $size < 4 || $size > SILABS_MAX_APK_BYTES) {
+        return false;
+    }
+    $handle = fopen($filePath, 'rb');
+    if ($handle === false) {
+        return false;
+    }
+    $magic = fread($handle, 4);
+    fclose($handle);
+    return $magic === "PK\x03\x04";
+}
+
+function silabs_read_apks(): array
+{
+    $data = silabs_read_json(SILABS_APKS_FILE, []);
+    $rawApps = isset($data['apps']) && is_array($data['apps']) ? $data['apps'] : [];
+    $result = [];
+    foreach (SILABS_ALLOWED_APPS as $appId => $appName) {
+        $entry = $rawApps[$appId] ?? null;
+        $apkPath = silabs_resolve_apk_path($appId);
+        if (is_array($entry) && $apkPath !== null && silabs_valid_apk_file($apkPath)) {
+            $result[$appId] = [
+                'id' => $appId,
+                'name' => $appName,
+                'version' => silabs_clean_text((string) ($entry['version'] ?? '1.0.0'), 32),
+                'notes' => silabs_clean_multiline((string) ($entry['notes'] ?? ''), 300),
+                'sizeBytes' => (int) filesize($apkPath),
+                'originalName' => silabs_clean_text((string) ($entry['originalName'] ?? ($appId . '.apk')), 100),
+                'uploadedBy' => silabs_clean_text((string) ($entry['uploadedBy'] ?? 'Admin'), 80),
+                'updatedAt' => (string) ($entry['updatedAt'] ?? gmdate('c')),
+            ];
+        } else {
+            $result[$appId] = null;
+        }
+    }
+    return $result;
+}
+
+function silabs_save_apks(array $apps): bool
+{
+    return silabs_write_json(SILABS_APKS_FILE, ['apps' => $apps]);
+}
+
+function silabs_public_apks_payload(): array
+{
+    $stored = silabs_read_apks();
+    $publicApps = [];
+    foreach (SILABS_ALLOWED_APPS as $appId => $appName) {
+        $item = $stored[$appId] ?? null;
+        if (is_array($item)) {
+            $safeVer = preg_replace('/[^A-Za-z0-9._-]/', '', (string) $item['version']);
+            $publicApps[$appId] = [
+                'id' => $appId,
+                'name' => $appName,
+                'version' => $item['version'],
+                'notes' => $item['notes'],
+                'sizeBytes' => $item['sizeBytes'],
+                'updatedAt' => $item['updatedAt'],
+                'downloadUrl' => '/portal/download.php?app=' . $appId,
+                'downloadFilename' => 'silabs-' . $appId . ($safeVer !== '' ? '-v' . $safeVer : '') . '.apk',
+            ];
+        } else {
+            $publicApps[$appId] = null;
+        }
+    }
+    return ['apps' => $publicApps];
+}
+
